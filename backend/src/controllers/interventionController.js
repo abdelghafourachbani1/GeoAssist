@@ -1,9 +1,27 @@
-import { createIntervention } from '../services/interventionService.js';
+import {createIntervention,getInterventionDetail,listUserInterventions} from '../services/interventionService.js';
 
 export async function postIntervention(req, res, next) {
   try {
     const intervention = await createIntervention(req.user.id, req.body);
     return res.status(201).json({ intervention });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function getInterventions(req, res, next) {
+  try {
+    const interventions = await listUserInterventions(req.user, req.query);
+    return res.status(200).json({ interventions });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function getInterventionById(req, res, next) {
+  try {
+    const intervention = await getInterventionDetail(req.user, req.params.id);
+    return res.status(200).json({ intervention });
   } catch (err) {
     return next(err);
   }

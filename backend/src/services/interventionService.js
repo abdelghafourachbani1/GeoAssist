@@ -54,3 +54,52 @@ export async function createIntervention(clientId, { titre, description, siteId,
     .populate('secteur', 'code libelle actif')
     .lean();
 }
+
+const VALID_STATUSES = ['a_prendre_en_charge', 'affectee', 'en_cours', 'terminee'];
+
+export async function listUserInterventions(user, { statut, secteur } = {}) {
+  const filter = user.role === 'client' ? { client: user.id } : { technicien: user.id };
+
+  if (statut !== undefined && statut !== '') {
+    if (!VALID_STATUSES.includes(statut)) {
+      throw new AppError(400, `Invalid statut filter: ${statut}`);
+    }
+    filter.statut = statut;
+  }
+
+  if (secteur !== undefined && secteur !== '') {
+    filter.secteur = secteur;
+  }
+
+  return Intervention.find(filter)
+    .populate('site', 'nom adresse localisation')
+    .populate('secteur', 'code libelle actif')
+    .populate('technicien', 'nom email')
+    .sort({ dateCreation: -1 })
+    .lean();
+}
+
+export async function getInterventionDetail(user, interventionId) {
+  const intervention = await Intervention.findById(interventionId)
+    .populate('site', 'nom adresse localisation')
+    .populate('secteur', 'code libelle actif')
+    .populate('client', 'nom email')
+    .populate('technicien', 'nom email')
+    .populate('historique.acteur', 'nom role')
+    .populate('notes.auteur', 'nom role')
+    .lean();
+
+  if (!intervention) {
+    throw new AppError(404, 'Intervention not found');
+  }
+
+  const isAuthor = user.role === 'client' && intervention.client?._id?.toString() === user.id.toString();
+
+  const isAssignedTech = user.role === 'technicien' && intervention.technicien?._id?.toString() === user.id.toString();
+
+  if (!isAuthor && !isAssignedTech) {
+    throw new AppError(403, 'Forbidden: you do not have access to this intervention');
+  }
+
+  return intervention;
+}
