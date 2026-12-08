@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { isValidGeoPoint } from '../utils/geojson.js';
 
 const geoPointSchema = new mongoose.Schema(
   {
@@ -15,7 +16,14 @@ const userSchema = new mongoose.Schema(
     motDePasse: {type: String,required: true,},
     role: {type: String,enum: ['client', 'technicien'],required: true,},
     disponible: {type: Boolean,default: false,},
-    localisation: {type: geoPointSchema, default: null,},
+    localisation: {type: geoPointSchema, default: null,
+        validate : {
+            validator(val) {
+                return val === null || val === undefined || isValidGeoPoint(val);
+            },
+            message : 'Invalid geojson point cordinations',
+        }
+    },
     dateMiseAJourPosition: {type: Date,default: null,},
   },
   { timestamps: true }

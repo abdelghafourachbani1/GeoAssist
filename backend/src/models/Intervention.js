@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { isValidGeoPoint } from '../utils/geojson';
 
 const geoPointSchema = new mongoose.Schema({
     type: {type: String,enum: ['Point'],required: true,default: 'Point',},
@@ -31,7 +32,12 @@ const interventionSchema = new mongoose.Schema(
     site: {type: mongoose.Schema.Types.ObjectId,ref: 'Site',required: true,},
     secteur: {type: mongoose.Schema.Types.ObjectId,ref: 'Secteur',required: true,},
     technicien: {type: mongoose.Schema.Types.ObjectId,ref: 'User',default: null,},
-    localisation: {type: geoPointSchema,required: true,},
+    localisation: {type: geoPointSchema,required: true,
+        validate : {
+            validator : isValidGeoPoint,
+            message : 'Invalid geojson cordinates',
+        },
+    },
     statut: {type: String,enum: ['a_prendre_en_charge', 'affectee', 'en_cours', 'terminee'],default: 'a_prendre_en_charge',required: true,},
     historique: {type: [historiqueEntrySchema],default: [],},
     notes: {type: [noteSchema],default: [],},
@@ -41,4 +47,5 @@ const interventionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+interventionSchema.index({ localisation: '2dsphere' });
 export default mongoose.model('Intervention', interventionSchema);
