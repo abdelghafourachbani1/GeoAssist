@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { getSites, postSite } from '../controllers/secteurSiteController.js';
+import { getSites, postSite , patchSite} from '../controllers/secteurSiteController.js';
 import { authenticate, authorize } from '../middlewares/authMiddleware.js';
 import { validateRequest } from '../middlewares/validateRequest.js';
 
@@ -16,5 +16,6 @@ router.post('/',authenticate,authorize('client'),
   ],
   postSite
 );
+router.patch('/:id', authenticate, authorize('client'), patchSite);
 
 export default router;
