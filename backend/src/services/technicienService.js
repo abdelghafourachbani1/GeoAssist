@@ -26,3 +26,21 @@ export async function updateTechnicienPosition(technicienId , localisation) {
     };
     return updated;
 }
+
+export async function updateTechnicienDisponibilite(technicienId, disponible) {
+    if (typeof disponible !== 'boolean') {
+        throw new AppError(400,'disponible must be a boolean');
+    }
+
+    const updated = await User.findOneAndUpdate(
+        {_id : technicienId , role : 'technicien'},
+        {
+            $set : {disponible},
+        },
+        {new : true , runValidators : true}
+    ).select('-motDePass');
+    if(!updated) {
+        throw new AppError(404,'technicien not found')
+    }
+    return updated;
+}
