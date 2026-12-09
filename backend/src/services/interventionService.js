@@ -126,7 +126,7 @@ export async function findNearbyOpenInterventions(technicienId, rayonInput) {
     if(!isValidGeoPoint(tech.localisation)) {
         throw new AppError(400, 'technicien position is not set');
     }
-    
+
     const hasActiveMission = await Intervention.exists({
         technicien : new mongoose.Types.ObjectId(technicienId),
         statut : {$in : ACTIVE_INTERVENTION_STATUSES},
@@ -135,20 +135,68 @@ export async function findNearbyOpenInterventions(technicienId, rayonInput) {
         throw new AppError(409, 'Technician already has an active intervention');
     }
 
-   const pipeline = [
-    {
-      $geoNear: {
-        near: {
-          type: 'Point',
-          coordinates: [...tech.localisation.coordinates],
+    const pipeline = [
+        {
+        $geoNear: {
+            near: {
+            type: 'Point',
+            coordinates: [...tech.localisation.coordinates],
+            },
+            distanceField: 'distanceMeters',
+            maxDistance: rayon * 1000,
+            spherical: true,
+            query: { statut: 'a_prendre_en_charge' },
         },
-        distanceField: 'distanceMeters',
-        maxDistance: rayon * 1000,
-        spherical: true,
-        query: { statut: 'a_prendre_en_charge' },
-      },
-    },
-  ];
+        },
+        { $limit: 5 },
+        {
+        $lookup: {
+            from: 'sites',
+            localField: 'site',
+            foreignField: '_id',
+            as: 'siteDoc',
+        },
+        },
+        {
+        $unwind: {
+            path: '$siteDoc',
+            preserveNullAndEmptyArrays: true,
+        },
+        },
+        {
+        $lookup: {
+            from: 'secteurs',
+            localField: 'secteur',
+            foreignField: '_id',
+            as: 'secteurDoc',
+        },
+        },
+        {
+        $unwind: {
+            path: '$secteurDoc',
+            preserveNullAndEmptyArrays: true,
+        },
+        },
+        {
+        $project: {
+            _id: 0,
+            id: { $toString: '$_id' },
+            titre: 1,
+            statut: 1,
+            siteNom: { $ifNull: ['$siteDoc.nom', ''] },
+            secteur: {
+            id: { $toString: '$secteurDoc._id' },
+            code: '$secteurDoc.code',
+            libelle: '$secteurDoc.libelle',
+            },
+            distanceKm: {
+            $round: [{ $divide: ['$distanceMeters', 1000] }, 2],
+            },
+            localisation: 1,
+            dateCreation: 1,
+        },
+        },
+    ];
 
   return Intervention.aggregate(pipeline);
 }
