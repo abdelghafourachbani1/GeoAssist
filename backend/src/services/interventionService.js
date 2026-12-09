@@ -5,6 +5,7 @@ import { AppError } from '../utils/AppError.js';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import { isValidGeoPoint } from '../utils/geojson.js';
+import { verifierEligibilite, verifierInterventionDansRayon } from './eligibilityService.js';
 
 export async function createIntervention(clientId, { titre, description, siteId, site }) {
   const targetSiteId = siteId || site;
@@ -200,3 +201,86 @@ export async function findNearbyOpenInterventions(technicienId, rayonInput) {
 
   return Intervention.aggregate(pipeline);
 }
+
+export async function prendreEnChargeIntervention(technicienId, interventionId, rayonKm = 50) {
+  const tech = await User.findOne({ _id: technicienId, role: 'technicien' }).lean();
+  if (!tech) {
+    throw new AppError(404, 'Technician not found');
+  }
+
+  const activeMissionsCount = await Intervention.countDocuments({
+    technicien: new mongoose.Types.ObjectId(technicienId),
+    statut: { $in: ACTIVE_INTERVENTION_STATUSES },
+  });
+
+  if (activeMissionsCount > 0) {
+    throw new AppError(409, 'Conflict: technician already has an active intervention');
+  }
+
+  const intervention = await Intervention.findById(interventionId).lean();
+  if (!intervention) {
+    throw new AppError(404, 'Intervention not found');
+  }
+
+  const eligibility = verifierEligibilite({
+    technicien: tech,
+    intervention,
+    activeMissionsCount,
+    rayonKm,
+  });
+
+  if (!eligibility.eligible) {
+    if (eligibility.reason === 'MISSION_ACTIVE_EXISTANTE') {
+      throw new AppError(409, 'Conflict: technician already has an active intervention');
+    }
+    if (eligibility.reason === 'STATUT_INVALIDE') {
+      throw new AppError(409, 'Conflict: intervention is no longer open for assignment');
+    }
+    throw new AppError(400, `Cannot take charge: ${eligibility.reason}`);
+  }
+
+  const geoCheck = await verifierInterventionDansRayon({
+    technicien: tech,
+    interventionId,
+    rayonKm,
+  });
+
+  if (!geoCheck.inRange) {
+    throw new AppError(400, 'Intervention is outside the allowed radius');
+  }
+
+  const now = new Date();
+
+  const claimed = await Intervention.findOneAndUpdate(
+    {
+      _id: new mongoose.Types.ObjectId(interventionId),
+      statut: 'a_prendre_en_charge',
+      technicien: null,
+    },
+    {
+      $set: {
+        statut: 'affectee',
+        technicien: new mongoose.Types.ObjectId(technicienId),
+      },
+      $push: {
+        historique: {
+          statut: 'affectee',
+          acteur: new mongoose.Types.ObjectId(technicienId),
+          date: now,
+        },
+      },
+    },
+    { new: true }
+  )
+    .populate('site', 'nom adresse localisation')
+    .populate('secteur', 'code libelle actif')
+    .populate('technicien', 'nom email')
+    .lean();
+
+  if (!claimed) {
+    throw new AppError(409, 'Conflict: intervention was already taken by another technician');
+  }
+
+  return claimed;
+}
+

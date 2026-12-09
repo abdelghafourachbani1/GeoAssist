@@ -5,7 +5,8 @@ import { AppError } from '../utils/AppError.js';
 import { isValidGeoPoint } from '../utils/geojson.js';
 
 export function calculerDistanceKm(pointA, pointB) {
-  if (!isVazlidGeoPoint(pointA) || !isValidGeoPoint(pointB)) return null;
+  if (!isValidGeoPoint(pointA) || !isValidGeoPoint(pointB)) return null;
+
   const meters = getDistance(
     { latitude: pointA.coordinates[1], longitude: pointA.coordinates[0] },
     { latitude: pointB.coordinates[1], longitude: pointB.coordinates[0] }
@@ -14,8 +15,13 @@ export function calculerDistanceKm(pointA, pointB) {
   return meters / 1000;
 }
 
-export function verifierEligibilite({technicien,intervention,activeMissionsCount = 0,rayonKm = 50,}) {
-  if (!technicien.disponible) {
+export function verifierEligibilite({
+  technicien,
+  intervention,
+  activeMissionsCount = 0,
+  rayonKm = 50,
+}) {
+  if (!technicien?.disponible) {
     return { eligible: false, reason: 'TECHNICIEN_INDISPONIBLE' };
   }
   if (!isValidGeoPoint(technicien.localisation)) {
@@ -32,7 +38,7 @@ export function verifierEligibilite({technicien,intervention,activeMissionsCount
   }
 
   const distanceKm = calculerDistanceKm(technicien.localisation, intervention.localisation);
-  if (distanceKm > rayonKm) {
+  if (distanceKm === null || distanceKm > rayonKm) {
     return { eligible: false, reason: 'HORS_RAYON' };
   }
 
@@ -40,7 +46,7 @@ export function verifierEligibilite({technicien,intervention,activeMissionsCount
 }
 
 export async function verifierInterventionDansRayon({ technicien, interventionId, rayonKm = 50 }) {
-  if (!isValidGeoPoint(technicien.localisation)) {
+  if (!isValidGeoPoint(technicien?.localisation)) {
     throw new AppError(400, 'Technician position is not set');
   }
   if (!mongoose.Types.ObjectId.isValid(interventionId)) {
@@ -63,8 +69,8 @@ export async function verifierInterventionDansRayon({ technicien, interventionId
     { $limit: 1 },
   ]);
 
-  return { 
-    inRange: Boolean(match), 
+  return {
+    inRange: Boolean(match),
     distanceKm: match ? Number((match.distanceMeters / 1000).toFixed(2)) : null,
-};
+  };
 }
