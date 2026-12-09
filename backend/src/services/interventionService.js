@@ -2,6 +2,9 @@ import Intervention from '../models/Intervention.js';
 import Secteur from '../models/Secteur.js';
 import Site from '../models/Site.js';
 import { AppError } from '../utils/AppError.js';
+import mongoose from 'mongoose';
+import User from '../models/User.js';
+import { isValidGeoPoint } from '../utils/geojson.js';
 
 export async function createIntervention(clientId, { titre, description, siteId, site }) {
   const targetSiteId = siteId || site;
@@ -102,4 +105,50 @@ export async function getInterventionDetail(user, interventionId) {
   }
 
   return intervention;
+}
+
+const ACTIVE_INTERVENTION_STATUSES = ['affectee', 'en_cours'];
+
+export async function findNearbyOpenInterventions(technicienId, rayonInput) {
+
+    const rayon = rayonInput === undefined ? 10 : Number(rayonInput);
+    if (!Number.isFinite(rayon) || rayon < 0.1 || rayon > 50) {
+        throw new AppError(400, 'rayon must be a number between 0.1 and 50 km');
+    }
+
+    const tech = await User.findOne({_id : technicienId , role : 'technicien'}).lean();
+    if(!tech){
+        throw new AppError(404 , 'technicien not found');
+    }
+    if(!tech.disponible){
+        throw new AppError(403, 'technicien must be available ');
+    }
+    if(!isValidGeoPoint(tech.localisation)) {
+        throw new AppError(400, 'technicien position is not set');
+    }
+    
+    const hasActiveMission = await Intervention.exists({
+        technicien : new mongoose.Types.ObjectId(technicienId),
+        statut : {$in : ACTIVE_INTERVENTION_STATUSES},
+    });
+    if (hasActiveMission) {
+        throw new AppError(409, 'Technician already has an active intervention');
+    }
+
+   const pipeline = [
+    {
+      $geoNear: {
+        near: {
+          type: 'Point',
+          coordinates: [...tech.localisation.coordinates],
+        },
+        distanceField: 'distanceMeters',
+        maxDistance: rayon * 1000,
+        spherical: true,
+        query: { statut: 'a_prendre_en_charge' },
+      },
+    },
+  ];
+
+  return Intervention.aggregate(pipeline);
 }
