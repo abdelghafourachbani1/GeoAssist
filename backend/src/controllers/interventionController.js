@@ -1,4 +1,4 @@
-import {createIntervention,getInterventionDetail,listUserInterventions , findNearbyOpenInterventions} from '../services/interventionService.js';
+import {createIntervention,getInterventionDetail,listUserInterventions , findNearbyOpenInterventions , demarrerIntervention} from '../services/interventionService.js';
 
 export async function postIntervention(req, res, next) {
   try {
@@ -6,7 +6,7 @@ export async function postIntervention(req, res, next) {
     return res.status(201).json({ intervention });
   } catch (err) {
     return next(err);
-  }
+  } 
 }
 
 export async function getInterventions(req, res, next) {
@@ -31,6 +31,15 @@ export async function getProchesInterventions(req, res, next) {
   try {
     const interventions = await findNearbyOpenInterventions(req.user.id, req.query.rayon);
     return res.status(200).json({ interventions });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function patchDemarrer(req, res, next) {
+  try {
+    const intervention = await demarrerIntervention(req.user.id, req.params.id);
+    return res.status(200).json({ intervention });
   } catch (err) {
     return next(err);
   }

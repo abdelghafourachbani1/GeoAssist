@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { getInterventionById,getInterventions,postIntervention , getProchesInterventions} from '../controllers/interventionController.js';import { authenticate, authorize } from '../middlewares/authMiddleware.js';
+import { getInterventionById,getInterventions,postIntervention , getProchesInterventions , patchDemarrer} from '../controllers/interventionController.js';import { authenticate, authorize } from '../middlewares/authMiddleware.js';
 import { validateRequest } from '../middlewares/validateRequest.js';
 
 const router = Router();
@@ -16,5 +16,6 @@ router.post('/',authenticate,authorize('client'),
 router.get('/', authenticate, getInterventions);
 router.get('/proches', authenticate, authorize('technicien'), getProchesInterventions);
 router.get('/:id', authenticate, getInterventionById);
+router.patch('/:id/demarrer',authenticate,authorize('technicien'),patchDemarrer);
 
 export default router;

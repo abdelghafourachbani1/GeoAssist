@@ -284,3 +284,36 @@ export async function prendreEnChargeIntervention(technicienId, interventionId, 
   return claimed;
 }
 
+export async function demarrerIntervention(technicienId, interventionId) {
+  const intervention = await Intervention.findById(interventionId);
+  if (!intervention) {
+    throw new AppError(404, 'Intervention not found');
+  }
+
+  if (!intervention.technicien || intervention.technicien.toString() !== technicienId.toString() ) {
+    throw new AppError(
+      403,
+      'Forbidden: only the assigned technician can start this intervention'
+    );
+  }
+
+  if (intervention.statut !== 'affectee') {
+    throw new AppError(
+      400,
+      `Cannot start intervention from status '${intervention.statut}'`
+    );
+  }
+
+  const now = new Date();
+  intervention.statut = 'en_cours';
+  intervention.historique.push({ statut: 'en_cours',acteur: technicienId,date: now,});
+  await intervention.save();
+
+  return Intervention.findById(intervention._id)
+    .populate('site', 'nom adresse localisation')
+    .populate('secteur', 'code libelle actif')
+    .populate('client', 'nom email')
+    .populate('technicien', 'nom email')
+    .populate('historique.acteur', 'nom role')
+    .lean();
+}  
