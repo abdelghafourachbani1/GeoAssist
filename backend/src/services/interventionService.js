@@ -453,3 +453,94 @@ export async function cloturerIntervention(technicienId, interventionId) {
     .populate('notes.auteur', 'nom role')
     .lean();
 }
+
+export async function getInterventionStats(user) {
+  const matchStage = user.role === 'client'
+      ? { client: new mongoose.Types.ObjectId(user.id) }
+      : user.role === 'technicien'
+        ? { technicien: new mongoose.Types.ObjectId(user.id) }
+        : {};
+
+  const [byStatut, bySecteur, durationStats] = await Promise.all([
+    Intervention.aggregate([
+      { $match: matchStage },
+      { $group: { _id: '$statut', count: { $sum: 1 } } },
+    ]),
+    Intervention.aggregate([
+      { $match: matchStage },
+      { $group: { _id: '$secteur', count: { $sum: 1 } } },
+      {
+        $lookup: {
+          from: 'secteurs',
+          localField: '_id',
+          foreignField: '_id',
+          as: 'secteurDoc',
+        },
+      },
+      {
+        $unwind: {
+          path: '$secteurDoc',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          secteurId: { $toString: '$_id' },
+          code: { $ifNull: ['$secteurDoc.code', 'NON_DEFINI'] },
+          libelle: { $ifNull: ['$secteurDoc.libelle', 'Non défini'] },
+          count: 1,
+        },
+      },
+    ]),
+    Intervention.aggregate([
+      {
+        $match: {
+          ...matchStage,
+          statut: 'terminee',
+          dateCloture: { $ne: null },
+        },
+      },
+      {
+        $project: {
+          startDate: { $ifNull: ['$dateCreation', '$createdAt'] },
+          endDate: '$dateCloture',
+        },
+      },
+      {
+        $match: {
+          startDate: { $ne: null },
+        },
+      },
+      {
+        $project: {
+          durationHours: {
+            $divide: [{ $subtract: ['$endDate', '$startDate'] }, 1000 * 60 * 60],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          avgResolutionHours: { $avg: '$durationHours' },
+          completedCount: { $sum: 1 },
+        },
+      },
+    ]),
+  ]);
+
+  const countsByStatut = { a_prendre_en_charge: 0, affectee: 0,en_cours: 0,terminee: 0,};
+
+  for (const row of byStatut) {
+    if (row._id && Object.prototype.hasOwnProperty.call(countsByStatut, row._id)) {
+      countsByStatut[row._id] = row.count;
+    }
+  }
+
+  const total = Object.values(countsByStatut).reduce((sum, n) => sum + n, 0);
+  const avgResolutionHours = durationStats[0]?.avgResolutionHours
+    ? Number(durationStats[0].avgResolutionHours.toFixed(2))
+    : 0;
+
+  return {total,byStatut: countsByStatut,bySecteur,avgResolutionHours,};
+}
