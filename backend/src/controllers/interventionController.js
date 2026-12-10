@@ -1,4 +1,4 @@
-import {createIntervention,getInterventionDetail,listUserInterventions , findNearbyOpenInterventions , demarrerIntervention} from '../services/interventionService.js';
+import {createIntervention,getInterventionDetail,listUserInterventions , findNearbyOpenInterventions , demarrerIntervention , cloturerIntervention} from '../services/interventionService.js';
 
 export async function postIntervention(req, res, next) {
   try {
@@ -45,3 +45,11 @@ export async function patchDemarrer(req, res, next) {
   }
 }
 
+export async function patchCloturer(req, res, next) {
+  try {
+    const intervention = await cloturerIntervention(req.user.id, req.params.id);
+    return res.status(200).json({ intervention });
+  } catch (err) {
+    return next(err);
+  }
+}

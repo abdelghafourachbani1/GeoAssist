@@ -413,3 +413,43 @@ export async function ajouterNoteIntervention(user, interventionId, contenu) {
     .populate('notes.auteur', 'nom role')
     .lean();
 }
+
+export async function cloturerIntervention(technicienId, interventionId) {
+  const intervention = await Intervention.findById(interventionId);
+  if (!intervention) {
+    throw new AppError(404, 'Intervention not found');
+  }
+
+  if (!intervention.technicien || intervention.technicien.toString() !== technicienId.toString() ) {
+    throw new AppError(403,
+      'Forbidden: only the assigned technician can close this intervention'
+    );
+  }
+
+  if (intervention.statut !== 'en_cours') {
+    throw new AppError(
+      400,
+      `Cannot close intervention from status '${intervention.statut}'`
+    );
+  }
+
+  const now = new Date();
+  intervention.statut = 'terminee';
+  intervention.dateCloture = now;
+  intervention.historique.push({
+    statut: 'terminee',
+    acteur: technicienId,
+    date: now,
+  });
+
+  await intervention.save();
+
+  return Intervention.findById(intervention._id)
+    .populate('site', 'nom adresse localisation')
+    .populate('secteur', 'code libelle actif')
+    .populate('client', 'nom email')
+    .populate('technicien', 'nom email')
+    .populate('historique.acteur', 'nom role')
+    .populate('notes.auteur', 'nom role')
+    .lean();
+}
