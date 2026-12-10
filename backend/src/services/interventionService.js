@@ -109,7 +109,56 @@ export async function getInterventionDetail(user, interventionId) {
 }
 
 const ACTIVE_INTERVENTION_STATUSES = ['affectee', 'en_cours'];
+export async function ajouterNoteIntervention(user, interventionId, contenu) {
+  const trimmedContenu = typeof contenu === 'string' ? contenu.trim() : '';
+  if (!trimmedContenu) {
+    throw new AppError(400, 'Note text is required and cannot be empty');
+  }
 
+  const intervention = await Intervention.findById(interventionId);
+  if (!intervention) {
+    throw new AppError(404, 'Intervention not found');
+  }
+
+  const isAuthor =
+    user.role === 'client' &&
+    intervention.client?.toString() === user.id.toString();
+
+  const isAssignedTech =
+    user.role === 'technicien' &&
+    intervention.technicien?.toString() === user.id.toString();
+
+  if (!isAuthor && !isAssignedTech) {
+    throw new AppError(
+      403,
+      'Forbidden: only the assigned technician or client author can add notes'
+    );
+  }
+
+  if (intervention.statut === 'terminee') {
+    throw new AppError(
+      400,
+      'Cannot add notes to a completed intervention (terminee)'
+    );
+  }
+
+  intervention.notes.push({
+    contenu: trimmedContenu,
+    auteur: user.id,
+    date: new Date(),
+  });
+
+  await intervention.save();
+
+  return Intervention.findById(intervention._id)
+    .populate('site', 'nom adresse localisation')
+    .populate('secteur', 'code libelle actif')
+    .populate('client', 'nom email')
+    .populate('technicien', 'nom email')
+    .populate('historique.acteur', 'nom role')
+    .populate('notes.auteur', 'nom role')
+    .lean();
+}
 export async function findNearbyOpenInterventions(technicienId, rayonInput) {
 
     const rayon = rayonInput === undefined ? 10 : Number(rayonInput);
@@ -317,3 +366,50 @@ export async function demarrerIntervention(technicienId, interventionId) {
     .populate('historique.acteur', 'nom role')
     .lean();
 }  
+
+export async function ajouterNoteIntervention(user, interventionId, contenu) {
+  const trimmedContenu = typeof contenu === 'string' ? contenu.trim() : '';
+  if (!trimmedContenu) {
+    throw new AppError(400, 'Note text is required and cannot be empty');
+  }
+
+  const intervention = await Intervention.findById(interventionId);
+  if (!intervention) {
+    throw new AppError(404, 'Intervention not found');
+  }
+
+  const isAuthor = user.role === 'client' && intervention.client?.toString() === user.id.toString();
+
+  const isAssignedTech = user.role === 'technicien' && intervention.technicien?.toString() === user.id.toString();
+
+  if (!isAuthor && !isAssignedTech) {
+    throw new AppError(
+      403,
+      'Forbidden: only the assigned technician or client author can add notes'
+    );
+  }
+
+  if (intervention.statut === 'terminee') {
+    throw new AppError(
+      400,
+      'Cannot add notes to a completed intervention (terminee)'
+    );
+  }
+
+  intervention.notes.push({
+    contenu: trimmedContenu,
+    auteur: user.id,
+    date: new Date(),
+  });
+
+  await intervention.save();
+
+  return Intervention.findById(intervention._id)
+    .populate('site', 'nom adresse localisation')
+    .populate('secteur', 'code libelle actif')
+    .populate('client', 'nom email')
+    .populate('technicien', 'nom email')
+    .populate('historique.acteur', 'nom role')
+    .populate('notes.auteur', 'nom role')
+    .lean();
+}
