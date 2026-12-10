@@ -9,10 +9,7 @@ router.post('/',authenticate,authorize('client'),
   [
     body('titre').trim().notEmpty().withMessage('Title is required'),
     body('description').trim().notEmpty().withMessage('Description is required'),
-    validateRequest,
-  ],
-  postIntervention
-);
+    validateRequest,],postIntervention);
 router.get('/', authenticate, getInterventions);
 router.get('/proches', authenticate, authorize('technicien'), getProchesInterventions);
 router.get('/:id', authenticate, getInterventionById);
