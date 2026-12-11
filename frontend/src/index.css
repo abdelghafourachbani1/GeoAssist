@@ -1,16 +1,308 @@
-@import "tailwindcss";
+* {
+  box-sizing: border-box;
+}
 
-@layer base {
-  html,
-  body {
-    max-width: 100vw;
-    overflow-x: hidden;
-    background-color: #020617;
-    color: #f8fafc;
-  }
+html,
+body {
+  margin: 0;
+  background: #faf9f6;
+  color: #1a1a1a;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
 
-  .leaflet-container {
-    z-index: 1;
-    font-family: inherit;
+h1 {
+  font-size: 22px;
+  margin: 0 0 4px;
+}
+
+h2 {
+  font-size: 16px;
+  margin: 0;
+}
+
+h3 {
+  font-size: 14px;
+  margin: 0;
+}
+
+h4 {
+  font-size: 12px;
+  margin: 12px 0 4px;
+  text-transform: uppercase;
+  color: #666;
+}
+
+p {
+  margin: 4px 0;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Layout */
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 20px;
+  background: #fff;
+  border-bottom: 1px solid #d4d4d4;
+  font-weight: 600;
+}
+
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+section {
+  background: #fff;
+  border: 1px solid #d4d4d4;
+  border-radius: 4px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+
+section > * + * {
+  margin-top: 12px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+form.row {
+  justify-content: flex-start;
+}
+
+form.row input[type='text'] {
+  flex: 1;
+  min-width: 160px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.card {
+  border: 1px solid #e2e2e2;
+  border-radius: 4px;
+  padding: 10px;
+  background: #fff;
+}
+
+.card + .card {
+  margin-top: 8px;
+}
+
+.grid > .card + .card {
+  margin-top: 0;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid #eee;
+}
+
+/* Text */
+.muted {
+  color: #666;
+  font-size: 12px;
+}
+
+.big {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: normal;
+  color: #444;
+}
+
+.error-text {
+  color: #b00020;
+}
+
+/* Controls */
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select,
+textarea {
+  padding: 6px 8px;
+  border: 1px solid #bbb;
+  border-radius: 3px;
+  background: #fff;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: #1a1a1a;
+}
+
+select:disabled {
+  background: #f2f2f2;
+  color: #555;
+}
+
+button {
+  padding: 6px 12px;
+  border: 1px solid #999;
+  border-radius: 3px;
+  background: #fff;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #f0f0f0;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button[type='submit'] {
+  border-color: #1a1a1a;
+}
+
+/* Clickable list items */
+.item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  margin-bottom: 6px;
+  border: 1px solid #e2e2e2;
+}
+
+.item.selected {
+  border-color: #1a1a1a;
+  background: #f5f5f5;
+}
+
+/* Messages */
+.msg {
+  padding: 8px 10px;
+  border: 1px solid;
+  border-radius: 3px;
+}
+
+.msg.error {
+  color: #b00020;
+  border-color: #e3b3ba;
+  background: #fdf5f6;
+}
+
+.msg.success {
+  color: #1e6b2e;
+  border-color: #b5d6bc;
+  background: #f4faf5;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 8px;
+  border-bottom: 1px solid #e2e2e2;
+  text-align: left;
+}
+
+th {
+  font-size: 12px;
+  color: #666;
+  font-weight: 600;
+}
+
+.num {
+  text-align: right;
+}
+
+/* Maps */
+.map {
+  height: 300px;
+  border: 1px solid #d4d4d4;
+}
+
+.map .leaflet-container {
+  height: 100%;
+  width: 100%;
+  font-family: inherit;
+  z-index: 1;
+}
+
+/* Login */
+.login {
+  max-width: 360px;
+  margin: 80px auto;
+  padding: 24px;
+  background: #fff;
+  border: 1px solid #d4d4d4;
+  border-radius: 4px;
+}
+
+.login form > div {
+  margin-top: 12px;
+}
+
+.login label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.login input {
+  width: 100%;
+}
+
+.login button[type='submit'] {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 700px) {
+  .split {
+    grid-template-columns: 1fr;
   }
 }

@@ -2,9 +2,72 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client.js';
 
+function MissionJournal({ id }) {
+  const { data: detail, isLoading, error } = useQuery({
+    queryKey: ['intervention', id],
+    queryFn: async () => {
+      const { data } = await apiClient.get(`/interventions/${id}`);
+      return data.intervention || data;
+    },
+  });
+
+  if (isLoading) return <p className="muted">Chargement du journal...</p>;
+  if (error || !detail) {
+    return (
+      <p className="error-text">
+        {error?.response?.data?.message || 'Impossible de charger le journal.'}
+      </p>
+    );
+  }
+
+  return (
+    <div className="card">
+      <p className="muted">
+        {detail.description}
+        <br />
+        Site : {detail.site?.nom} ({detail.site?.adresse}) · Secteur : {detail.secteur?.libelle} · Client :{' '}
+        {detail.client?.nom}
+      </p>
+      <div>
+        <h4>Historique</h4>
+        <ul>
+          {(detail.historique || []).map((entry, idx) => (
+            <li key={idx} className="line">
+              <span>
+                {entry.statut}
+                {entry.acteur?.nom ? ` — ${entry.acteur.nom}` : ''}
+              </span>
+              <span className="muted">
+                {entry.date ? new Date(entry.date).toLocaleString('fr-FR') : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <h4>
+          Notes ({(detail.notes || []).length})
+        </h4>
+        <ul>
+          {(detail.notes || []).map((n, idx) => (
+            <li key={idx} className="card">
+              <p>{n.texte}</p>
+              <span className="muted">
+                {n.auteur?.nom || 'Utilisateur'}
+                {n.date ? ` · ${new Date(n.date).toLocaleString('fr-FR')}` : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 export default function TechMissionsSection() {
   const queryClient = useQueryClient();
   const [noteByMission, setNoteByMission] = useState({});
+  const [openJournalId, setOpenJournalId] = useState(null);
   const [message, setMessage] = useState(null);
 
   const { data: missions = [], isLoading } = useQuery({
@@ -17,13 +80,14 @@ export default function TechMissionsSection() {
 
   const refreshAll = () => {
     queryClient.invalidateQueries({ queryKey: ['interventions'] });
+    queryClient.invalidateQueries({ queryKey: ['intervention'] });
     queryClient.invalidateQueries({ queryKey: ['proches'] });
     queryClient.invalidateQueries({ queryKey: ['stats'] });
   };
 
   const startMutation = useMutation({
     mutationFn: async (id) => {
-      const { data } = await apiClient.patch(`/interventions/${id}/demarrer`);
+      const { data } = await apiClient.patch(`/interventions/${id}/statut`, { statut: 'en_cours' });
       return data;
     },
     onSuccess: () => {
@@ -40,7 +104,7 @@ export default function TechMissionsSection() {
 
   const finishMutation = useMutation({
     mutationFn: async (id) => {
-      const { data } = await apiClient.patch(`/interventions/${id}/cloturer`);
+      const { data } = await apiClient.patch(`/interventions/${id}/statut`, { statut: 'terminee' });
       return data;
     },
     onSuccess: () => {
@@ -56,8 +120,8 @@ export default function TechMissionsSection() {
   });
 
   const noteMutation = useMutation({
-    mutationFn: async ({ id, contenu }) => {
-      const { data } = await apiClient.post(`/interventions/${id}/notes`, { contenu });
+    mutationFn: async ({ id, texte }) => {
+      const { data } = await apiClient.post(`/interventions/${id}/notes`, { texte });
       return data;
     },
     onSuccess: (_, vars) => {
@@ -74,53 +138,54 @@ export default function TechMissionsSection() {
   });
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6">
-      <h2 className="text-lg font-semibold text-white">Mes missions</h2>
+    <section>
+      <h2>Mes missions</h2>
 
       {message && (
         <p
-          className={`rounded-lg px-3 py-2 text-sm ${
-            message.type === 'error'
-              ? 'bg-rose-500/15 text-rose-300'
-              : 'bg-emerald-500/15 text-emerald-300'
-          }`}
+          className={message.type === 'error' ? 'msg error' : 'msg success'}
         >
           {message.text}
         </p>
       )}
 
-      {isLoading && <p className="text-sm text-slate-400">Chargement des missions...</p>}
+      {isLoading && <p className="muted">Chargement des missions...</p>}
       {!isLoading && missions.length === 0 && (
-        <p className="text-sm text-slate-400">Aucune mission assignée pour le moment.</p>
+        <p className="muted">Aucune mission assignée pour le moment.</p>
       )}
 
-      <div className="space-y-3">
+      <div>
         {missions.map((mission) => {
           const id = mission._id || mission.id;
           const noteValue = noteByMission[id] || '';
 
           return (
             <div
-              key={id}
-              className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/80 p-4"
+              key={id} className="card"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="row">
                 <div>
-                  <h3 className="font-semibold text-white">{mission.titre}</h3>
-                  <p className="text-xs text-slate-400">
-                    Statut : <span className="text-sky-300">{mission.statut}</span>
+                  <h3>{mission.titre}</h3>
+                  <p className="muted">
+                    Statut : <span>{mission.statut}</span> ·{' '}
+                    {mission.site?.nom || 'Site'} · {mission.secteur?.libelle || 'Secteur'}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="row">
+                  <button
+                    type="button"
+                    onClick={() => setOpenJournalId(openJournalId === id ? null : id)}
+                  >
+                    {openJournalId === id ? 'Masquer le journal' : 'Journal'}
+                  </button>
                   {mission.statut === 'affectee' && (
                     <button
                       type="button"
                       onClick={() => startMutation.mutate(id)}
                       disabled={startMutation.isPending}
-                      className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
                     >
-                      Start
+                      Démarrer
                     </button>
                   )}
 
@@ -129,22 +194,22 @@ export default function TechMissionsSection() {
                       type="button"
                       onClick={() => finishMutation.mutate(id)}
                       disabled={finishMutation.isPending}
-                      className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
                     >
-                      Finish
+                      Terminer
                     </button>
                   )}
                 </div>
               </div>
+
+              {openJournalId === id && <MissionJournal id={id} />}
 
               {mission.statut !== 'terminee' && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!noteValue.trim()) return;
-                    noteMutation.mutate({ id, contenu: noteValue.trim() });
-                  }}
-                  className="flex gap-2"
+                    noteMutation.mutate({ id, texte: noteValue.trim() });
+                  }} className="row"
                 >
                   <input
                     type="text"
@@ -153,12 +218,11 @@ export default function TechMissionsSection() {
                       setNoteByMission((prev) => ({ ...prev, [id]: e.target.value }))
                     }
                     placeholder="Ajouter une note d'exécution..."
-                    className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                    maxLength={1000}
                   />
                   <button
                     type="submit"
                     disabled={noteMutation.isPending}
-                    className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
                   >
                     Note
                   </button>

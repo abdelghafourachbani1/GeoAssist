@@ -5,7 +5,11 @@ import { isValidGeoPoint } from '../utils/geojson.js';
 import Intervention from '../models/Intervention.js';
 
 export async function listClientSites(clientId) {
-  return Site.find({ client: clientId }).populate('secteur', 'code libelle actif').sort({ createdAt: -1 }).lean();
+  const sites = await Site.find({ client: clientId }).populate('secteur', 'code libelle actif').sort({ createdAt: -1 }).lean();
+  const sitesAvecIntervention = new Set(
+    (await Intervention.distinct('site', { site: { $in: sites.map((s) => s._id) } })).map(String)
+  );
+  return sites.map((site) => ({ ...site, localisationFigee: sitesAvecIntervention.has(String(site._id)) }));
 }
 
 export async function createClientSite(clientId, payload) {

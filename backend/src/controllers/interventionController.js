@@ -1,4 +1,4 @@
-import {createIntervention,getInterventionDetail,listUserInterventions , findNearbyOpenInterventions , demarrerIntervention , cloturerIntervention} from '../services/interventionService.js';
+import {createIntervention,getInterventionDetail,listUserInterventions , findNearbyOpenInterventions , demarrerIntervention , cloturerIntervention , prendreEnChargeIntervention , changerStatutIntervention , ajouterNoteIntervention} from '../services/interventionService.js';
 
 export async function postIntervention(req, res, next) {
   try {
@@ -54,3 +54,30 @@ export async function patchCloturer(req, res, next) {
   }
 }
 
+export async function patchPriseEnCharge(req, res, next) {
+  try {
+    const rayon = req.body?.rayon ?? req.body?.rayonKm;
+    const intervention = await prendreEnChargeIntervention(req.user.id, req.params.id, rayon);
+    return res.status(200).json({ intervention });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function patchStatut(req, res, next) {
+  try {
+    const intervention = await changerStatutIntervention(req.user.id, req.params.id, req.body?.statut);
+    return res.status(200).json({ intervention });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function postNote(req, res, next) {
+  try {
+    const intervention = await ajouterNoteIntervention(req.user, req.params.id, req.body?.texte);
+    return res.status(201).json({ intervention });
+  } catch (err) {
+    return next(err);
+  }
+}

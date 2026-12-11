@@ -5,7 +5,7 @@ import { AppError } from '../utils/AppError.js';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import { isValidGeoPoint } from '../utils/geojson.js';
-import { verifierEligibilite, verifierInterventionDansRayon } from './eligibilityService.js';
+import { buildPriseEnChargeUpdate, verifierEligibilite, verifierInterventionDansRayon } from './eligibilityService.js';
 
 export async function createIntervention(clientId, { titre, description, siteId, site }) {
   const targetSiteId = siteId || site;
@@ -109,56 +109,6 @@ export async function getInterventionDetail(user, interventionId) {
 }
 
 const ACTIVE_INTERVENTION_STATUSES = ['affectee', 'en_cours'];
-export async function ajouterNoteIntervention(user, interventionId, contenu) {
-  const trimmedContenu = typeof contenu === 'string' ? contenu.trim() : '';
-  if (!trimmedContenu) {
-    throw new AppError(400, 'Note text is required and cannot be empty');
-  }
-
-  const intervention = await Intervention.findById(interventionId);
-  if (!intervention) {
-    throw new AppError(404, 'Intervention not found');
-  }
-
-  const isAuthor =
-    user.role === 'client' &&
-    intervention.client?.toString() === user.id.toString();
-
-  const isAssignedTech =
-    user.role === 'technicien' &&
-    intervention.technicien?.toString() === user.id.toString();
-
-  if (!isAuthor && !isAssignedTech) {
-    throw new AppError(
-      403,
-      'Forbidden: only the assigned technician or client author can add notes'
-    );
-  }
-
-  if (intervention.statut === 'terminee') {
-    throw new AppError(
-      400,
-      'Cannot add notes to a completed intervention (terminee)'
-    );
-  }
-
-  intervention.notes.push({
-    contenu: trimmedContenu,
-    auteur: user.id,
-    date: new Date(),
-  });
-
-  await intervention.save();
-
-  return Intervention.findById(intervention._id)
-    .populate('site', 'nom adresse localisation')
-    .populate('secteur', 'code libelle actif')
-    .populate('client', 'nom email')
-    .populate('technicien', 'nom email')
-    .populate('historique.acteur', 'nom role')
-    .populate('notes.auteur', 'nom role')
-    .lean();
-}
 export async function findNearbyOpenInterventions(technicienId, rayonInput) {
 
     const rayon = rayonInput === undefined ? 10 : Number(rayonInput);
@@ -251,7 +201,15 @@ export async function findNearbyOpenInterventions(technicienId, rayonInput) {
   return Intervention.aggregate(pipeline);
 }
 
-export async function prendreEnChargeIntervention(technicienId, interventionId, rayonKm = 50) {
+export async function prendreEnChargeIntervention(technicienId, interventionId, rayonInput) {
+  const rayonKm = rayonInput === undefined || rayonInput === null || rayonInput === '' ? 50 : Number(rayonInput);
+  if (!Number.isFinite(rayonKm) || rayonKm < 0.1 || rayonKm > 50) {
+    throw new AppError(400, 'rayon must be a number between 0.1 and 50 km');
+  }
+  if (!mongoose.Types.ObjectId.isValid(interventionId)) {
+    throw new AppError(400, 'Invalid intervention id');
+  }
+
   const tech = await User.findOne({ _id: technicienId, role: 'technicien' }).lean();
   if (!tech) {
     throw new AppError(404, 'Technician not found');
@@ -306,19 +264,7 @@ export async function prendreEnChargeIntervention(technicienId, interventionId, 
       statut: 'a_prendre_en_charge',
       technicien: null,
     },
-    {
-      $set: {
-        statut: 'affectee',
-        technicien: new mongoose.Types.ObjectId(technicienId),
-      },
-      $push: {
-        historique: {
-          statut: 'affectee',
-          acteur: new mongoose.Types.ObjectId(technicienId),
-          date: now,
-        },
-      },
-    },
+    buildPriseEnChargeUpdate(technicienId, now),
     { new: true }
   )
     .populate('site', 'nom adresse localisation')
@@ -348,7 +294,7 @@ export async function demarrerIntervention(technicienId, interventionId) {
 
   if (intervention.statut !== 'affectee') {
     throw new AppError(
-      400,
+      409,
       `Cannot start intervention from status '${intervention.statut}'`
     );
   }
@@ -367,10 +313,13 @@ export async function demarrerIntervention(technicienId, interventionId) {
     .lean();
 }  
 
-export async function ajouterNoteIntervention(user, interventionId, contenu) {
-  const trimmedContenu = typeof contenu === 'string' ? contenu.trim() : '';
-  if (!trimmedContenu) {
+export async function ajouterNoteIntervention(user, interventionId, texte) {
+  const trimmedTexte = typeof texte === 'string' ? texte.trim() : '';
+  if (!trimmedTexte) {
     throw new AppError(400, 'Note text is required and cannot be empty');
+  }
+  if (trimmedTexte.length > 1000) {
+    throw new AppError(400, 'Note text must be between 1 and 1000 characters');
   }
 
   const intervention = await Intervention.findById(interventionId);
@@ -397,7 +346,7 @@ export async function ajouterNoteIntervention(user, interventionId, contenu) {
   }
 
   intervention.notes.push({
-    contenu: trimmedContenu,
+    texte: trimmedTexte,
     auteur: user.id,
     date: new Date(),
   });
@@ -428,7 +377,7 @@ export async function cloturerIntervention(technicienId, interventionId) {
 
   if (intervention.statut !== 'en_cours') {
     throw new AppError(
-      400,
+      409,
       `Cannot close intervention from status '${intervention.statut}'`
     );
   }
@@ -452,6 +401,16 @@ export async function cloturerIntervention(technicienId, interventionId) {
     .populate('historique.acteur', 'nom role')
     .populate('notes.auteur', 'nom role')
     .lean();
+}
+
+export async function changerStatutIntervention(technicienId, interventionId, statut) {
+  if (statut === 'en_cours') {
+    return demarrerIntervention(technicienId, interventionId);
+  }
+  if (statut === 'terminee') {
+    return cloturerIntervention(technicienId, interventionId);
+  }
+  throw new AppError(400, "statut must be 'en_cours' or 'terminee'");
 }
 
 export async function getInterventionStats(user) {

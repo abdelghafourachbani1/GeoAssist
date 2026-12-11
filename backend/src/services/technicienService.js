@@ -14,13 +14,13 @@ export async function updateTechnicienPosition(technicienId , localisation) {
             $set : {
                 localisation : {
                     type : 'Point',
-                    coordinates : [...localisation,coordinates],
+                    coordinates : [...localisation.coordinates],
                 },
                 dateMiseAJourPosition : now,
             },
         },
         {new : true , runValidators : true}
-    ).select('-motDePass');
+    ).select('-motDePasse');
     if (!updated) {
         throw new AppError(404,'Technician not found');
     };
@@ -38,7 +38,7 @@ export async function updateTechnicienDisponibilite(technicienId, disponible) {
             $set : {disponible},
         },
         {new : true , runValidators : true}
-    ).select('-motDePass');
+    ).select('-motDePasse');
     if(!updated) {
         throw new AppError(404,'technicien not found')
     }

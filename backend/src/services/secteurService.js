@@ -5,5 +5,5 @@ export async function listSecteurs({actif} = {}) {
     if (actif !== undefined) {
         filter.actif = actif === true || actif === 'true';
     }
-    return Secteur.find(filter).sort({libell : 1}).lean()
+    return Secteur.find(filter).sort({libelle : 1}).lean()
 }

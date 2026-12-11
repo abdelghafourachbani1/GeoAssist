@@ -31,7 +31,15 @@ export default function SignalementsSection() {
     },
   });
 
-  const { data: interventions = [], isLoading } = useQuery({
+  const { data: tousSecteurs = [] } = useQuery({
+    queryKey: ['secteurs', 'all'],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/secteurs');
+      return data.secteurs || data || [];
+    },
+  });
+
+  const { data: interventions = [], isLoading, error: listError } = useQuery({
     queryKey: ['interventions', { statut: statutFilter, secteur: secteurFilter }],
     queryFn: async () => {
       const params = {};
@@ -42,7 +50,7 @@ export default function SignalementsSection() {
     },
   });
 
-  const { data: detail } = useQuery({
+  const { data: detail, error: detailError } = useQuery({
     queryKey: ['intervention', selectedId],
     enabled: Boolean(selectedId),
     queryFn: async () => {
@@ -73,8 +81,8 @@ export default function SignalementsSection() {
   });
 
   const addNoteMutation = useMutation({
-    mutationFn: async ({ id, contenu }) => {
-      const { data } = await apiClient.post(`/interventions/${id}/notes`, { contenu });
+    mutationFn: async ({ id, texte }) => {
+      const { data } = await apiClient.post(`/interventions/${id}/notes`, { texte });
       return data.intervention || data;
     },
     onSuccess: (updated) => {
@@ -94,10 +102,10 @@ export default function SignalementsSection() {
   function handleCreate(e) {
     e.preventDefault();
     setStatusMessage(null);
-    if (!siteId || !secteurId || !titre.trim()) {
+    if (!siteId || !secteurId || !titre.trim() || !description.trim()) {
       setStatusMessage({
         type: 'error',
-        text: 'Sélectionnez un site, un secteur et un titre.',
+        text: 'Sélectionnez un site, un secteur, un titre et une description.',
       });
       return;
     }
@@ -113,23 +121,29 @@ export default function SignalementsSection() {
   function handleAddNote(e) {
     e.preventDefault();
     if (!selectedId || !noteText.trim()) return;
-    addNoteMutation.mutate({ id: selectedId, contenu: noteText.trim() });
+    addNoteMutation.mutate({ id: selectedId, texte: noteText.trim() });
   }
 
   return (
-    <section className="space-y-6 rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6">
-      <h2 className="text-lg font-semibold text-white">Signalements d&apos;intervention</h2>
+    <section>
+      <h2>Signalements d&apos;intervention</h2>
 
-      <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <form onSubmit={handleCreate} className="row">
         <select
           value={siteId}
-          onChange={(e) => setSiteId(e.target.value)}
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+          onChange={(e) => {
+            const nextSiteId = e.target.value;
+            setSiteId(nextSiteId);
+            const site = sites.find((s) => (s._id || s.id) === nextSiteId);
+            const siteSecteurId = site?.secteur?._id || site?.secteur || '';
+            setSecteurId(secteurs.some((sec) => sec._id === siteSecteurId) ? siteSecteurId : '');
+          }}
         >
           <option value="">Choisir un site...</option>
           {sites.map((s) => (
             <option key={s._id || s.id} value={s._id || s.id}>
               {s.nom}
+              {s.secteur?.actif === false ? ' (secteur inactif)' : ''}
             </option>
           ))}
         </select>
@@ -137,9 +151,12 @@ export default function SignalementsSection() {
         <select
           value={secteurId}
           onChange={(e) => setSecteurId(e.target.value)}
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+          disabled
+          title="Le secteur est celui du site sélectionné"
         >
-          <option value="">Choisir un secteur actif...</option>
+          <option value="">
+            {siteId ? 'Secteur du site inactif : signalement impossible' : 'Secteur (selon le site)...'}
+          </option>
           {secteurs.map((sec) => (
             <option key={sec._id || sec.id} value={sec._id || sec.id}>
               {sec.libelle} ({sec.code})
@@ -152,7 +169,6 @@ export default function SignalementsSection() {
           value={titre}
           onChange={(e) => setTitre(e.target.value)}
           placeholder="Titre du signalement"
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
         />
 
         <input
@@ -160,13 +176,11 @@ export default function SignalementsSection() {
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Description détaillée"
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
         />
 
         <button
           type="submit"
           disabled={createInterventionMutation.isPending}
-          className="md:col-span-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
         >
           {createInterventionMutation.isPending ? 'Envoi...' : 'Créer le signalement'}
         </button>
@@ -174,21 +188,16 @@ export default function SignalementsSection() {
 
       {statusMessage && (
         <p
-          className={`rounded-lg px-3 py-2 text-sm ${
-            statusMessage.type === 'error'
-              ? 'bg-rose-500/15 text-rose-300'
-              : 'bg-emerald-500/15 text-emerald-300'
-          }`}
+          className={statusMessage.type === 'error' ? 'msg error' : 'msg success'}
         >
           {statusMessage.text}
         </p>
       )}
 
-      <div className="flex flex-wrap gap-3">
+      <div className="row">
         <select
           value={statutFilter}
           onChange={(e) => setStatutFilter(e.target.value)}
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
         >
           <option value="">Tous les statuts</option>
           <option value="a_prendre_en_charge">À prendre en charge</option>
@@ -200,10 +209,9 @@ export default function SignalementsSection() {
         <select
           value={secteurFilter}
           onChange={(e) => setSecteurFilter(e.target.value)}
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
         >
           <option value="">Tous les secteurs</option>
-          {secteurs.map((sec) => (
+          {tousSecteurs.map((sec) => (
             <option key={sec._id || sec.id} value={sec._id || sec.id}>
               {sec.libelle}
             </option>
@@ -211,11 +219,21 @@ export default function SignalementsSection() {
         </select>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="space-y-2">
-          {isLoading && <p className="text-sm text-slate-400">Chargement...</p>}
+      <div className="split">
+        <div>
+          {isLoading && <p className="muted">Chargement...</p>}
+          {listError && (
+            <p className="error-text">
+              {listError.response?.data?.message || 'Erreur lors du chargement des signalements.'}
+            </p>
+          )}
+          {detailError && (
+            <p className="error-text">
+              {detailError.response?.data?.message || 'Impossible de charger le détail.'}
+            </p>
+          )}
           {!isLoading && interventions.length === 0 && (
-            <p className="text-sm text-slate-400">Aucun signalement trouvé.</p>
+            <p className="muted">Aucun signalement trouvé.</p>
           )}
           {interventions.map((item) => {
             const id = item._id || item.id;
@@ -224,19 +242,15 @@ export default function SignalementsSection() {
                 key={id}
                 type="button"
                 onClick={() => setSelectedId(id)}
-                className={`w-full text-left rounded-lg border p-3 transition ${
-                  selectedId === id
-                    ? 'border-sky-500 bg-slate-800/80'
-                    : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
-                }`}
+                className={selectedId === id ? 'item selected' : 'item'}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-white">{item.titre}</span>
-                  <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-sky-300">
+                <div className="row">
+                  <span>{item.titre}</span>
+                  <span className="badge">
                     {item.statut}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="muted">
                   {item.site?.nom || item.siteNom || 'Site'} · {item.secteur?.libelle || 'Secteur'}
                 </p>
               </button>
@@ -245,26 +259,40 @@ export default function SignalementsSection() {
         </div>
 
         {detail && (
-          <div className="space-y-4 rounded-lg border border-slate-800 bg-slate-950/90 p-4">
-            <div className="flex items-start justify-between gap-2">
+          <div className="card">
+            <div className="row">
               <div>
-                <h3 className="text-base font-semibold text-white">{detail.titre}</h3>
-                <p className="text-xs text-slate-400">{detail.description}</p>
+                <h3>{detail.titre}</h3>
+                <p className="muted">{detail.description}</p>
+                <p className="muted">
+                  Site : {detail.site?.nom || '—'}
+                  {detail.site?.adresse ? ` (${detail.site.adresse})` : ''} · Secteur :{' '}
+                  {detail.secteur?.libelle || '—'}
+                </p>
+                <p className="muted">
+                  Technicien : {detail.technicien?.nom || 'non affecté'}
+                  {detail.dateCloture
+                    ? ` · Clôturée le ${new Date(detail.dateCloture).toLocaleString('fr-FR')}`
+                    : ''}
+                </p>
               </div>
-              <span className="rounded bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-300">
+              <span className="badge">
                 {detail.statut}
               </span>
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h4>
                 Journal d&apos;historique
               </h4>
-              <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
+              <ul>
                 {(detail.historique || []).map((entry, idx) => (
-                  <li key={idx} className="flex justify-between border-b border-slate-800/70 pb-1">
-                    <span>Statut : {entry.statut}</span>
-                    <span className="text-slate-500">
+                  <li key={idx} className="line">
+                    <span>
+                      Statut : {entry.statut}
+                      {entry.acteur?.nom ? ` — ${entry.acteur.nom}` : ''}
+                    </span>
+                    <span className="muted">
                       {entry.date ? new Date(entry.date).toLocaleString('fr-FR') : ''}
                     </span>
                   </li>
@@ -273,33 +301,33 @@ export default function SignalementsSection() {
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h4>
                 Notes ({(detail.notes || []).length})
               </h4>
-              <ul className="mt-2 space-y-1.5">
+              <ul>
                 {(detail.notes || []).map((n, idx) => (
-                  <li key={idx} className="rounded bg-slate-900 p-2 text-xs text-slate-200">
-                    <p>{n.contenu}</p>
-                    <span className="text-[11px] text-slate-500">
+                  <li key={idx} className="card">
+                    <p>{n.texte}</p>
+                    <span className="muted">
                       {n.auteur?.nom || 'Utilisateur'}
+                      {n.date ? ` · ${new Date(n.date).toLocaleString('fr-FR')}` : ''}
                     </span>
                   </li>
                 ))}
               </ul>
 
               {detail.statut !== 'terminee' && (
-                <form onSubmit={handleAddNote} className="mt-3 flex gap-2">
+                <form onSubmit={handleAddNote} className="row">
                   <input
                     type="text"
                     value={noteText}
                     onChange={(e) => setNoteText(e.target.value)}
+                    maxLength={1000}
                     placeholder="Ajouter une note..."
-                    className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
                   />
                   <button
                     type="submit"
                     disabled={addNoteMutation.isPending}
-                    className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
                   >
                     Publier
                   </button>

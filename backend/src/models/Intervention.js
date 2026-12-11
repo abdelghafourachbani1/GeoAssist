@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { isValidGeoPoint } from '../utils/geojson';
+import { isValidGeoPoint } from '../utils/geojson.js';
 
 const geoPointSchema = new mongoose.Schema({
     type: {type: String,enum: ['Point'],required: true,default: 'Point',},

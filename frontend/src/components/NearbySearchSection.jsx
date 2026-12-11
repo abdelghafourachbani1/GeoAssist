@@ -1,33 +1,46 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
+import { Circle, CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet';
 import apiClient from '../api/client.js';
+
+function Recenter({ lat, lng }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([lat, lng]);
+  }, [map, lat, lng]);
+  return null;
+}
 
 export default function NearbySearchSection({ coords, disponible }) {
   const queryClient = useQueryClient();
   const [rayon, setRayon] = useState(10);
+  const [searchedRayon, setSearchedRayon] = useState(10);
   const [searchEnabled, setSearchEnabled] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   const {
-    data: proches = [],
+    data: prochesData = [],
     isFetching,
+    error: searchError,
     refetch,
   } = useQuery({
-    queryKey: ['proches', { rayon, lat: coords.lat, lng: coords.lng }],
+    queryKey: ['proches', { rayon: searchedRayon, lat: coords.lat, lng: coords.lng }],
     enabled: searchEnabled && disponible,
+    retry: false,
     queryFn: async () => {
       const { data } = await apiClient.get('/interventions/proches', {
-        params: { rayon },
+        params: { rayon: searchedRayon },
       });
       return data.interventions || data || [];
     },
   });
 
+  const proches = searchError ? [] : prochesData;
+
   const takeMutation = useMutation({
     mutationFn: async (interventionId) => {
       const { data } = await apiClient.patch(`/interventions/${interventionId}/prise-en-charge`, {
-        rayonKm: Number(rayon),
+        rayon: Number(searchedRayon),
       });
       return data.intervention || data;
     },
@@ -59,20 +72,24 @@ export default function NearbySearchSection({ coords, disponible }) {
       setFeedback({ type: 'error', text: 'Activez votre disponibilité avant de rechercher.' });
       return;
     }
-    setSearchEnabled(true);
-    refetch();
+    if (searchEnabled && num === Number(searchedRayon)) {
+      refetch();
+    } else {
+      setSearchedRayon(num);
+      setSearchEnabled(true);
+    }
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <section>
+      <div className="row">
         <div>
-          <h2 className="text-lg font-semibold text-white">Interventions à proximité</h2>
-          <p className="text-xs text-slate-400">Recherche géospatiale dans le rayon défini.</p>
+          <h2>Interventions à proximité</h2>
+          <p className="muted">Recherche géospatiale dans le rayon défini.</p>
         </div>
 
-        <form onSubmit={handleSearch} className="flex items-center gap-2">
-          <label htmlFor="rayonInput" className="text-xs text-slate-300">
+        <form onSubmit={handleSearch} className="row">
+          <label htmlFor="rayonInput">
             Rayon (km)
           </label>
           <input
@@ -83,12 +100,10 @@ export default function NearbySearchSection({ coords, disponible }) {
             max="50"
             value={rayon}
             onChange={(e) => setRayon(e.target.value)}
-            className="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-white"
           />
           <button
             type="submit"
             disabled={isFetching}
-            className="rounded-lg bg-sky-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-sky-500"
           >
             {isFetching ? 'Recherche...' : 'Rechercher'}
           </button>
@@ -98,22 +113,39 @@ export default function NearbySearchSection({ coords, disponible }) {
       {feedback && (
         <p
           role="alert"
-          className={`rounded-lg px-3 py-2 text-sm ${
-            feedback.type === 'error'
-              ? 'bg-rose-500/15 text-rose-300'
-              : 'bg-emerald-500/15 text-emerald-300'
-          }`}
+          className={feedback.type === 'error' ? 'msg error' : 'msg success'}
         >
           {feedback.text}
         </p>
       )}
 
-      <div className="h-64 w-full overflow-hidden rounded-lg border border-slate-700">
-        <MapContainer center={[coords.lat, coords.lng]} zoom={12} className="h-full w-full">
+      {searchError && (
+        <p role="alert" className="error-text">
+          {searchError.response?.data?.message || 'Erreur lors de la recherche.'}
+        </p>
+      )}
+
+      <div className="map">
+        <MapContainer center={[coords.lat, coords.lng]} zoom={12}>
           <TileLayer
             attribution="&copy; OpenStreetMap"
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
+          <Recenter lat={coords.lat} lng={coords.lng} />
+          <CircleMarker
+            center={[coords.lat, coords.lng]}
+            radius={9}
+            pathOptions={{ color: '#000', fillColor: '#000', fillOpacity: 1 }}
+          >
+            <Popup>Ma position</Popup>
+          </CircleMarker>
+          {searchEnabled && (
+            <Circle
+              center={[coords.lat, coords.lng]}
+              radius={Number(searchedRayon) * 1000}
+              pathOptions={{ color: '#555', weight: 1, fillOpacity: 0.03 }}
+            />
+          )}
           {proches.map((item, idx) => {
             const c = item.localisation?.coordinates;
             if (!Array.isArray(c) || c.length < 2) return null;
@@ -122,10 +154,12 @@ export default function NearbySearchSection({ coords, disponible }) {
                 key={item.id || item._id || idx}
                 center={[c[1], c[0]]}
                 radius={8}
-                pathOptions={{ color: '#38bdf8', fillOpacity: 0.8 }}
+                pathOptions={{ color: '#555', fillColor: '#fff', fillOpacity: 1, weight: 2 }}
               >
                 <Popup>
                   <strong>{item.titre}</strong>
+                  <div>{item.siteNom}</div>
+                  <div>{item.secteur?.libelle}</div>
                   <div>Distance : {item.distanceKm} km</div>
                 </Popup>
               </CircleMarker>
@@ -134,23 +168,22 @@ export default function NearbySearchSection({ coords, disponible }) {
         </MapContainer>
       </div>
 
-      <div className="space-y-2">
-        {!isFetching && searchEnabled && proches.length === 0 && (
-          <p className="text-sm text-slate-400">Aucune intervention disponible dans ce rayon.</p>
+      <div>
+        {!isFetching && searchEnabled && !searchError && proches.length === 0 && (
+          <p className="muted">Aucune intervention disponible dans ce rayon.</p>
         )}
 
         {proches.map((item) => {
           const id = item.id || item._id;
           return (
             <div
-              key={id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/80 p-3"
+              key={id} className="card"
             >
               <div>
-                <h3 className="font-medium text-white">{item.titre}</h3>
-                <p className="text-xs text-slate-400">
+                <h3>{item.titre}</h3>
+                <p className="muted">
                   {item.siteNom || 'Site'} · {item.secteur?.libelle || 'Secteur'} ·{' '}
-                  <span className="text-sky-300 font-medium">{item.distanceKm} km</span>
+                  <span>{item.distanceKm} km</span>
                 </p>
               </div>
 
@@ -158,7 +191,6 @@ export default function NearbySearchSection({ coords, disponible }) {
                 type="button"
                 disabled={takeMutation.isPending}
                 onClick={() => takeMutation.mutate(id)}
-                className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
               >
                 Prendre en charge
               </button>

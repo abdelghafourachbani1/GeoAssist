@@ -5,37 +5,56 @@ import NearbySearchSection from '../components/NearbySearchSection.jsx';
 import TechMissionsSection from '../components/TechMissionsSection.jsx';
 
 export default function TechnicienDashboardPage() {
-  const { user, logout } = useAuth();
-  const [coords, setCoords] = useState({ lat: 32.2994, lng: -9.2372 });
+  const { user, logout, updateUser } = useAuth();
+  const savedCoords = user?.localisation?.coordinates;
+  const [coords, setCoords] = useState(
+    Array.isArray(savedCoords) && savedCoords.length === 2
+      ? { lat: savedCoords[1], lng: savedCoords[0] }
+      : { lat: 33.5731, lng: -7.5898 }
+  );
   const [disponible, setDisponible] = useState(Boolean(user?.disponible));
 
+  function handleDisponibiliteChange(next) {
+    setDisponible(next);
+    updateUser({ disponible: next });
+  }
+
+  function handlePositionSaved(technicien) {
+    if (!technicien) return;
+    updateUser({
+      localisation: technicien.localisation,
+      dateMiseAJourPosition: technicien.dateMiseAJourPosition,
+    });
+  }
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/90 px-4 py-3 sm:px-6 flex items-center justify-between">
+    <div>
+      <header>
         <div>
-          <span className="text-lg font-bold text-white">GeoAssist</span>
-          <span className="ml-2 rounded bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300">
+          <span>GeoAssist</span>
+          <span className="badge">
             Technicien
           </span>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="hidden sm:inline text-sm text-slate-300">{user?.nom || user?.email}</span>
+        <div className="row">
+          <span className="muted">{user?.nom || user?.email}</span>
           <button
             type="button"
             onClick={logout}
-            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
           >
             Déconnexion
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <main className="page">
         <TechGeolocSection
           coords={coords}
           onCoordsChange={setCoords}
           disponible={disponible}
-          onDisponibiliteChange={setDisponible}
+          onDisponibiliteChange={handleDisponibiliteChange}
+          dateMiseAJourPosition={user?.dateMiseAJourPosition}
+          onPositionSaved={handlePositionSaved}
         />
         <NearbySearchSection coords={coords} disponible={disponible} />
         <TechMissionsSection />

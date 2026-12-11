@@ -2,105 +2,134 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '../api/client.js';
 
+function toInputDate(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function defaultDebut() {
+  const d = new Date();
+  d.setDate(d.getDate() - 30);
+  return toInputDate(d);
+}
+
+function formatDelai(minutes) {
+  return minutes === null || minutes === undefined ? '—' : `${minutes} min`;
+}
+
 export default function ClientStatsSection() {
-  const [periode, setPeriode] = useState('30d');
+  const [dateDebut, setDateDebut] = useState(defaultDebut);
+  const [dateFin, setDateFin] = useState(() => toInputDate(new Date()));
 
   const { data: stats, isLoading, error } = useQuery({
-    queryKey: ['stats', { periode }],
+    queryKey: ['stats', { dateDebut, dateFin }],
     queryFn: async () => {
-      const { data } = await apiClient.get('/interventions/stats', {
-        params: { periode },
-      });
-      return data.stats || data;
+      const params = {};
+      if (dateDebut) params.dateDebut = dateDebut;
+      if (dateFin) params.dateFin = dateFin;
+      const { data } = await apiClient.get('/statistiques/secteurs', { params });
+      return data;
     },
   });
 
-  if (isLoading) {
-    return (
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-sm text-slate-400">
-        Chargement des statistiques...
-      </section>
-    );
-  }
-
-  if (error || !stats) {
-    return (
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-sm text-rose-400">
-        Impossible de charger les statistiques.
-      </section>
-    );
-  }
-
-  const byStatut = stats.byStatut || {};
-  const bySecteur = stats.bySecteur || [];
+  const secteurs = stats?.secteurs || [];
+  const total = secteurs.reduce((sum, row) => sum + row.total, 0);
+  const terminees = secteurs.reduce((sum, row) => sum + row.terminees, 0);
+  const sommeDelais = secteurs.reduce(
+    (sum, row) => (row.delaiMoyenMinutes === null ? sum : sum + row.delaiMoyenMinutes * row.terminees),
+    0
+  );
+  const delaiGlobal = terminees > 0 ? Math.round((sommeDelais / terminees) * 10) / 10 : null;
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-white">Tableau de bord & statistiques</h2>
-        <select
-          aria-label="Sélectionner une période"
-          value={periode}
-          onChange={(e) => setPeriode(e.target.value)}
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white"
-        >
-          <option value="7d">7 derniers jours</option>
-          <option value="30d">30 derniers jours</option>
-          <option value="all">Toute la période</option>
-        </select>
+    <section>
+      <div className="row">
+        <h2>Tableau de bord par secteur</h2>
+        <div className="row">
+          <label htmlFor="dateDebut">Du</label>
+          <input
+            id="dateDebut"
+            type="date"
+            value={dateDebut}
+            onChange={(e) => setDateDebut(e.target.value)}
+          />
+          <label htmlFor="dateFin">au</label>
+          <input
+            id="dateFin"
+            type="date"
+            value={dateFin}
+            onChange={(e) => setDateFin(e.target.value)}
+          />
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-          <div className="text-xs text-slate-400">Total</div>
-          <div className="mt-1 text-2xl font-bold text-white">{stats.total ?? 0}</div>
-        </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-          <div className="text-xs text-slate-400">En cours</div>
-          <div className="mt-1 text-2xl font-bold text-amber-400">{byStatut.en_cours ?? 0}</div>
-        </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-          <div className="text-xs text-slate-400">Terminées</div>
-          <div className="mt-1 text-2xl font-bold text-emerald-400">{byStatut.terminee ?? 0}</div>
-        </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-          <div className="text-xs text-slate-400">Résolution moy.</div>
-          <div className="mt-1 text-2xl font-bold text-sky-400">
-            {stats.avgResolutionHours ?? 0} h
+      {isLoading && <p className="muted">Chargement des statistiques...</p>}
+
+      {error && (
+        <p className="error-text">
+          {error.response?.data?.message || 'Impossible de charger les statistiques.'}
+        </p>
+      )}
+
+      {!isLoading && !error && (
+        <>
+          <div className="grid">
+            <div className="card">
+              <div className="muted">Total</div>
+              <div className="big">{total}</div>
+            </div>
+            <div className="card">
+              <div className="muted">Terminées</div>
+              <div className="big">{terminees}</div>
+            </div>
+            <div className="card">
+              <div className="muted">Délai moyen de résolution</div>
+              <div className="big">{formatDelai(delaiGlobal)}</div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-800">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-950 text-xs uppercase text-slate-400">
-            <tr>
-              <th className="px-4 py-3">Secteur</th>
-              <th className="px-4 py-3">Code</th>
-              <th className="px-4 py-3 text-right">Interventions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800 bg-slate-900/50">
-            {bySecteur.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="px-4 py-4 text-center text-slate-400">
-                  Aucune donnée par secteur.
-                </td>
-              </tr>
-            ) : (
-              bySecteur.map((row, index) => (
-                <tr key={row.secteurId || index}>
-                  <td className="px-4 py-3 font-medium text-white">{row.libelle}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-400">{row.code}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-sky-300">
-                    {row.count}
-                  </td>
+          <div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Secteur</th>
+                  <th>Code</th>
+                  <th className="num">Total</th>
+                  <th className="num">Terminées</th>
+                  <th className="num">Délai moyen</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody>
+                {secteurs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5}>
+                      Aucune intervention sur la période.
+                    </td>
+                  </tr>
+                ) : (
+                  secteurs.map((row) => (
+                    <tr key={row.secteurId}>
+                      <td>
+                        {row.libelle}
+                        {row.actif === false && (
+                          <span className="badge">
+                            inactif
+                          </span>
+                        )}
+                      </td>
+                      <td>{row.code}</td>
+                      <td className="num">{row.total}</td>
+                      <td className="num">{row.terminees}</td>
+                      <td className="num">
+                        {formatDelai(row.delaiMoyenMinutes)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   );
 }

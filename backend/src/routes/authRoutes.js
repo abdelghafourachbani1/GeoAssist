@@ -7,7 +7,7 @@ import { validateRequest } from '../middlewares/validateRequest.js';
 const router = Router();
 
 router.post('/login',[
-    body('email').isEmail().withMessage('Valid email is required'),
+    body('email').trim().toLowerCase().isEmail().withMessage('Valid email is required'),
     body('motDePasse').isString().notEmpty().withMessage('Password is required'),
     validateRequest,]
   ,login

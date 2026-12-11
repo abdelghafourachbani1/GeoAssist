@@ -32,7 +32,8 @@ function AuthRedirectBridge() {
 }
 
 function HomeRedirect() {
-  const { isAuthenticated, role } = useAuth();
+  const { isAuthenticated, role, initializing } = useAuth();
+  if (initializing) return null;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <Navigate to={role === 'technicien' ? '/technicien' : '/client'} replace />;
 }

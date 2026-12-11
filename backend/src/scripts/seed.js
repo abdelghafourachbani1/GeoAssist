@@ -18,7 +18,7 @@ export async function runSeed() {
   await Secteur.deleteMany({});
   await User.deleteMany({});
 
-  const [client1, client2, tech1, tech2] = await User.insertMany([
+  const [client1, client2, tech1, tech2, tech3] = await User.insertMany([
     {
       nom: 'Youssef El Mansouri',
       email: 'client1@geoassist.ma',
@@ -47,6 +47,15 @@ export async function runSeed() {
       role: 'technicien',
       disponible: false,
       localisation: { type: 'Point', coordinates: [-7.62, 33.58] },
+      dateMiseAJourPosition: new Date('2026-12-08T08:00:00.000Z'),
+    },
+    {
+      nom: 'Nadia Chraibi',
+      email: 'tech3@geoassist.ma',
+      motDePasse: passwordHash,
+      role: 'technicien',
+      disponible: false,
+      localisation: { type: 'Point', coordinates: [-7.65, 33.42] },
       dateMiseAJourPosition: new Date('2026-12-08T08:00:00.000Z'),
     },
   ]);
@@ -106,6 +115,8 @@ export async function runSeed() {
   const t1 = '2026-12-08T09:00:00.000Z';
   const t2 = '2026-12-08T10:00:00.000Z';
   const t3 = '2026-12-08T11:00:00.000Z';
+
+  await Intervention.syncIndexes();
 
   await Intervention.insertMany([
     {
@@ -201,17 +212,17 @@ export async function runSeed() {
       client: client2._id,
       site: siteBouskoura._id,
       secteur: secteurElec._id,
-      technicien: tech2._id,
+      technicien: tech3._id,
       localisation: { ...siteBouskoura.localisation },
       statut: 'en_cours',
       dateCreation: new Date(t2),
       dateCloture: null,
       historique: [
         { statut: 'a_prendre_en_charge', acteur: client2._id, date: new Date(t2) },
-        { statut: 'affectee', acteur: tech2._id, date: minsAfter(t2, 5) },
-        { statut: 'en_cours', acteur: tech2._id, date: minsAfter(t2, 15) },
+        { statut: 'affectee', acteur: tech3._id, date: minsAfter(t2, 5) },
+        { statut: 'en_cours', acteur: tech3._id, date: minsAfter(t2, 15) },
       ],
-      notes: [{ texte: 'Diagnostic sur place démarré.', auteur: tech2._id, date: minsAfter(t2, 15) }],
+      notes: [{ texte: 'Diagnostic sur place démarré.', auteur: tech3._id, date: minsAfter(t2, 15) }],
     },
     {
       titre: 'Remise en route split salle réunion',
@@ -265,14 +276,14 @@ export async function runSeed() {
       historique: [
         { statut: 'a_prendre_en_charge', acteur: client2._id, date: new Date(t1) },
         { statut: 'affectee', acteur: tech2._id, date: minsAfter(t1, 5) },
-        { statut: 'en_cours', acteur: minsAfter(t1, 12) },
+        { statut: 'en_cours', acteur: tech2._id, date: minsAfter(t1, 12) },
         { statut: 'terminee', acteur: tech2._id, date: minsAfter(t1, 45) },
       ],
       notes: [],
     },
   ]);
 
-  console.log('Seed complete: 4 users, 3 sectors, 6 sites, 10 interventions.');
+  console.log('Seed complete: 5 users (2 clients, 3 techniciens), 3 sectors, 6 sites, 10 interventions.');
 }
 
 const isDirectRun = process.argv[1] && process.argv[1].endsWith('seed.js');

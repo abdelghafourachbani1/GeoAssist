@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { MapContainer, Marker, Popup, TileLayer, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import apiClient from '../api/client.js';
 
@@ -23,7 +23,22 @@ function PositionPicker({ onPick }) {
   return null;
 }
 
-export default function TechGeolocSection({ coords, onCoordsChange, disponible, onDisponibiliteChange }) {
+function Recenter({ lat, lng }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([lat, lng]);
+  }, [map, lat, lng]);
+  return null;
+}
+
+export default function TechGeolocSection({
+  coords,
+  onCoordsChange,
+  disponible,
+  onDisponibiliteChange,
+  dateMiseAJourPosition,
+  onPositionSaved,
+}) {
   const [geoNotice, setGeoNotice] = useState('');
 
   const positionMutation = useMutation({
@@ -36,7 +51,8 @@ export default function TechGeolocSection({ coords, onCoordsChange, disponible, 
       });
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      onPositionSaved?.(data.technicien);
       setGeoNotice('Position enregistrée avec succès.');
     },
     onError: (err) => {
@@ -54,6 +70,9 @@ export default function TechGeolocSection({ coords, onCoordsChange, disponible, 
     onSuccess: (_, nextDispo) => {
       onDisponibiliteChange(nextDispo);
       setGeoNotice(nextDispo ? 'Vous êtes disponible.' : 'Vous êtes indisponible.');
+    },
+    onError: (err) => {
+      setGeoNotice(err.response?.data?.message || 'Erreur de mise à jour de la disponibilité.');
     },
   });
 
@@ -88,25 +107,24 @@ export default function TechGeolocSection({ coords, onCoordsChange, disponible, 
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section>
+      <div className="row">
         <div>
-          <h2 className="text-lg font-semibold text-white">Géolocalisation & disponibilité</h2>
-          <p className="text-xs text-slate-400">
+          <h2>Géolocalisation & disponibilité</h2>
+          <p className="muted">
             Position actuelle : {coords.lat}, {coords.lng}
+            {dateMiseAJourPosition
+              ? ` · enregistrée le ${new Date(dateMiseAJourPosition).toLocaleString('fr-FR')}`
+              : ' · non enregistrée'}
           </p>
+          <p className="muted">Cliquez sur la carte pour définir la position manuellement.</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="row">
           <button
             type="button"
             onClick={() => dispoMutation.mutate(!disponible)}
             disabled={dispoMutation.isPending}
-            className={`rounded-lg px-3.5 py-2 text-xs font-semibold ${
-              disponible
-                ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
           >
             {disponible ? 'Disponible' : 'Indisponible'}
           </button>
@@ -115,7 +133,6 @@ export default function TechGeolocSection({ coords, onCoordsChange, disponible, 
             type="button"
             onClick={requestBrowserLocation}
             disabled={positionMutation.isPending}
-            className="rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-500"
           >
             {positionMutation.isPending ? 'Localisation...' : 'Me localiser'}
           </button>
@@ -123,17 +140,18 @@ export default function TechGeolocSection({ coords, onCoordsChange, disponible, 
       </div>
 
       {geoNotice && (
-        <p className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-amber-300">
+        <p className="muted">
           {geoNotice}
         </p>
       )}
 
-      <div className="h-64 w-full overflow-hidden rounded-lg border border-slate-700">
-        <MapContainer center={[coords.lat, coords.lng]} zoom={13} className="h-full w-full">
+      <div className="map">
+        <MapContainer center={[coords.lat, coords.lng]} zoom={13}>
           <TileLayer
             attribution="&copy; OpenStreetMap"
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
+          <Recenter lat={coords.lat} lng={coords.lng} />
           <PositionPicker onPick={handleMapClick} />
           <Marker position={[coords.lat, coords.lng]} icon={techIcon}>
             <Popup>Position technicien</Popup>

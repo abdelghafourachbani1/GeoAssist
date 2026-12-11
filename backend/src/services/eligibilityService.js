@@ -45,6 +45,28 @@ export function verifierEligibilite({
   return { eligible: true, distanceKm: Number(distanceKm.toFixed(2)) };
 }
 
+export function buildPriseEnChargeUpdate(technicienId, date = new Date()) {
+  const technicienObjectId = new mongoose.Types.ObjectId(technicienId);
+  return {
+    $set: {
+      statut: 'affectee',
+      technicien: technicienObjectId,
+    },
+    $push: {
+      historique: {
+        statut: 'affectee',
+        acteur: technicienObjectId,
+        date,
+      },
+    },
+  };
+}
+
+export function verifierTransitionStatut(statutActuel, statutCible) {
+  const transitions = { affectee: 'en_cours', en_cours: 'terminee' };
+  return transitions[statutActuel] === statutCible;
+}
+
 export async function verifierInterventionDansRayon({ technicien, interventionId, rayonKm = 50 }) {
   if (!isValidGeoPoint(technicien?.localisation)) {
     throw new AppError(400, 'Technician position is not set');
