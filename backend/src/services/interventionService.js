@@ -544,3 +544,4 @@ export async function getInterventionStats(user) {
 
   return {total,byStatut: countsByStatut,bySecteur,avgResolutionHours,};
 }
+
